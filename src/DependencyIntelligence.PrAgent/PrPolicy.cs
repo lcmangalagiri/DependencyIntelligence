@@ -152,7 +152,11 @@ public static class PackageLinks
     public static string? For(string ecosystem, string name, string? version)
     {
         var escapedName = Uri.EscapeDataString(name);
-        var escapedVersion = version is null ? null : Uri.EscapeDataString(version.TrimStart('^', '~', '=', 'v', 'V'));
+
+        // A range or wildcard ("11.*", ">=1.0 <2.0", "1.x") names no single release page, so link to the package itself
+        var isSpecificVersion = version is not null && version.IndexOfAny(['*', '<', '>', ',', ' ', '|', '[', '(']) < 0
+            && !version.Split('.').Any(part => part.Equals("x", StringComparison.OrdinalIgnoreCase));
+        var escapedVersion = isSpecificVersion ? Uri.EscapeDataString(version!.TrimStart('^', '~', '=', 'v', 'V')) : null;
 
         return ecosystem.ToLowerInvariant() switch
         {
@@ -170,9 +174,9 @@ public static class PackageLinks
             "cargo" => escapedVersion is null
                 ? $"https://crates.io/crates/{escapedName}"
                 : $"https://crates.io/crates/{escapedName}/{escapedVersion}",
-            "go" => version is null
+            "go" => !isSpecificVersion
                 ? $"https://pkg.go.dev/{name}"
-                : $"https://pkg.go.dev/{name}@{(version.StartsWith('v') ? version : "v" + version)}",
+                : $"https://pkg.go.dev/{name}@{(version!.StartsWith('v') ? version : "v" + version)}",
             "maven" when name.Contains(':') => version is null
                 ? $"https://central.sonatype.com/artifact/{name.Replace(':', '/')}"
                 : $"https://central.sonatype.com/artifact/{name.Replace(':', '/')}/{escapedVersion}",

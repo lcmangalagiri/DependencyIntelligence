@@ -7,8 +7,40 @@ updates:
       - "/tools/*"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Routine updates arrive as one pull request instead of one per package and project
+      microsoft-extensions:
+        patterns:
+          - "Microsoft.Extensions.*"
+        update-types:
+          - "minor"
+          - "patch"
+      test-tooling:
+        patterns:
+          - "xunit*"
+          - "Microsoft.NET.Test.Sdk"
+    ignore:
+      # These packages are versioned together with the .NET release the projects target (net10.0).
+      # A new major version means a newer .NET, which should be a deliberate change, not a bot pull request.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Swashbuckle.AspNetCore"
+        update-types: ["version-update:semver-major"]
+      # FluentAssertions 8 and later are no longer Apache-2.0. Check the license before moving off 6.x.
+      - dependency-name: "FluentAssertions"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
