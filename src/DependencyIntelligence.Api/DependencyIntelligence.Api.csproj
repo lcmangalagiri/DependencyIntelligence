@@ -8,7 +8,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.SemanticKernel.Core" Version="1.*" />
-    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.*" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="11.*" />
   </ItemGroup>
 
   <ItemGroup>
