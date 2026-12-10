@@ -1,0 +1,51 @@
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  buildConfiguration: 'Release'
+  dotnetVersion: '10.x'
+
+stages:
+- stage: Build
+  jobs:
+  - job: BuildAndTest
+    steps:
+    - task: UseDotNet@2
+      displayName: 'Install .NET SDK'
+      inputs:
+        version: $(dotnetVersion)
+
+    - task: DotNetCoreCLI@2
+      displayName: 'Restore'
+      inputs:
+        command: 'restore'
+        projects: 'DependencyIntelligence.slnx'
+
+    - task: DotNetCoreCLI@2
+      displayName: 'Build'
+      inputs:
+        command: 'build'
+        projects: 'DependencyIntelligence.slnx'
+        arguments: '--configuration $(buildConfiguration) --no-restore'
+
+    - task: DotNetCoreCLI@2
+      displayName: 'Test'
+      inputs:
+        command: 'test'
+        projects: 'tests/**/*.csproj'
+        arguments: '--configuration $(buildConfiguration) --no-build'
+
+    - task: DotNetCoreCLI@2
+      displayName: 'Run Dependency Intelligence PR Agent'
+      inputs:
+        command: 'run'
+        projects: 'src/DependencyIntelligence.PrAgent/DependencyIntelligence.PrAgent.csproj'
+        arguments: '--configuration $(buildConfiguration) -- --block-on-high-risk'
+      env:
+        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      condition: eq(variables['Build.Reason'], 'PullRequest')

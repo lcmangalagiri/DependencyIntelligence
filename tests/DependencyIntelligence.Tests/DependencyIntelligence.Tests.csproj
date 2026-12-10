@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
+    <PackageReference Include="xunit" Version="2.*" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.*" />
+    <PackageReference Include="FluentAssertions" Version="6.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DependencyIntelligence.Core\DependencyIntelligence.Core.csproj" />
+    <ProjectReference Include="..\..\src\DependencyIntelligence.KnowledgeGraph\DependencyIntelligence.KnowledgeGraph.csproj" />
+    <ProjectReference Include="..\..\src\DependencyIntelligence.RiskEngine\DependencyIntelligence.RiskEngine.csproj" />
+    <ProjectReference Include="..\..\src\DependencyIntelligence.Rollout\DependencyIntelligence.Rollout.csproj" />
+    <ProjectReference Include="..\..\src\DependencyIntelligence.PrAgent\DependencyIntelligence.PrAgent.csproj" />
+    <ProjectReference Include="..\..\src\DependencyIntelligence.McpServer\DependencyIntelligence.McpServer.csproj" />
+    <ProjectReference Include="..\..\tools\DependencyIntelligence.DatasetBuilder\DependencyIntelligence.DatasetBuilder.csproj" />
+    <ProjectReference Include="..\..\src\DependencyIntelligence.SemanticKernel\DependencyIntelligence.SemanticKernel.csproj" />
+  </ItemGroup>
+
+</Project>

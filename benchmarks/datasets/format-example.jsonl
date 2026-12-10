@@ -1,0 +1,3 @@
+{"ecosystem":"npm","package":"placeholder-a","from":"1.0.0","to":"2.0.0","breaking":true,"source":"FORMAT EXAMPLE - not a real label"}
+{"ecosystem":"npm","package":"placeholder-b","from":"1.0.0","to":"1.0.1","breaking":false,"source":"FORMAT EXAMPLE - not a real label"}
+{"ecosystem":"NuGet","package":"placeholder-c","from":"3.1.0","to":"3.2.0","breaking":true,"source":"FORMAT EXAMPLE - not a real label"}

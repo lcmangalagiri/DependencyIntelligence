@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DependencyIntelligence.Api/DependencyIntelligence.Api.csproj" />
+    <Project Path="src/DependencyIntelligence.Core/DependencyIntelligence.Core.csproj" />
+    <Project Path="src/DependencyIntelligence.KnowledgeGraph/DependencyIntelligence.KnowledgeGraph.csproj" />
+    <Project Path="src/DependencyIntelligence.McpServer/DependencyIntelligence.McpServer.csproj" />
+    <Project Path="src/DependencyIntelligence.PrAgent/DependencyIntelligence.PrAgent.csproj" />
+    <Project Path="src/DependencyIntelligence.RiskEngine/DependencyIntelligence.RiskEngine.csproj" />
+    <Project Path="src/DependencyIntelligence.Rollout/DependencyIntelligence.Rollout.csproj" />
+    <Project Path="src/DependencyIntelligence.SemanticKernel/DependencyIntelligence.SemanticKernel.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DependencyIntelligence.Tests/DependencyIntelligence.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/DependencyIntelligence.Benchmark/DependencyIntelligence.Benchmark.csproj" />
+    <Project Path="tools/DependencyIntelligence.DatasetBuilder/DependencyIntelligence.DatasetBuilder.csproj" />
+  </Folder>
+</Solution>

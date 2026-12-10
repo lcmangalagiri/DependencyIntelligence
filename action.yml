@@ -1,0 +1,78 @@
+name: 'Dependency Intelligence'
+description: 'Risk, vulnerability and impact analysis for dependency changes in pull requests. Automated analysis; may be incomplete or wrong (see DISCLAIMER.md).'
+author: 'lcmangalagiri'
+
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  github-token:
+    description: 'Token used to post the PR comment. The default token needs pull-requests: write.'
+    default: ${{ github.token }}
+  block-on-critical:
+    description: 'Fail the job when the analysis finds Critical risk.'
+    default: 'false'
+  post-comment:
+    description: 'Post the report as a pull request comment (needs pull-requests: write). The job summary and outputs are always produced.'
+    default: 'true'
+  apply-labels:
+    description: 'Add a "dependency-risk: low|medium|high|critical" label to the pull request (needs pull-requests: write).'
+    default: 'true'
+  api-diff:
+    description: 'Compare the public API of NuGet upgrades by downloading both package versions from nuget.org (adds evidence about breaking changes).'
+    default: 'true'
+  config:
+    description: 'Path to a policy file. Defaults to .dependency-intelligence.json in the repository root when present.'
+    default: ''
+  graph-snapshot:
+    description: 'Optional path to a graph snapshot exported from the API (/api/graph/snapshot) for org-wide blast radius.'
+    default: ''
+
+outputs:
+  risk-level:
+    description: 'Overall risk: Low, Medium, High or Critical'
+    value: ${{ steps.analyze.outputs.risk-level }}
+  merge-signal:
+    description: 'low-risk, needs-review, blocked or none. A signal for your own auto-merge rules, not a guarantee of safety.'
+    value: ${{ steps.analyze.outputs.merge-signal }}
+  change-count:
+    description: 'Number of dependency changes analyzed'
+    value: ${{ steps.analyze.outputs.change-count }}
+  should-block:
+    description: 'true when the risk is Critical'
+    value: ${{ steps.analyze.outputs.should-block }}
+
+# Usage (the checkout must fetch history so the base branch is available):
+#
+#   - uses: actions/checkout@v4
+#     with:
+#       fetch-depth: 0
+#   - uses: lcmangalagiri/DependencyIntelligence@v0
+#     with:
+#       block-on-critical: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Analyze dependency changes
+      id: analyze
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        DEPINTEL_GRAPH_SNAPSHOT: ${{ inputs.graph-snapshot }}
+        BLOCK_ON_CRITICAL: ${{ inputs.block-on-critical }}
+        DEPINTEL_POST_COMMENT: ${{ inputs.post-comment }}
+        DEPINTEL_APPLY_LABELS: ${{ inputs.apply-labels }}
+        DEPINTEL_API_DIFF: ${{ inputs.api-diff }}
+        DEPINTEL_CONFIG: ${{ inputs.config }}
+      run: |
+        args=()
+        if [ "$BLOCK_ON_CRITICAL" = "true" ]; then args+=(--block-on-high-risk); fi
+        if [ -n "$DEPINTEL_CONFIG" ]; then args+=(--config "$DEPINTEL_CONFIG"); fi
+        dotnet run --configuration Release \
+          --project "${{ github.action_path }}/src/DependencyIntelligence.PrAgent/DependencyIntelligence.PrAgent.csproj" \
+          -- "${args[@]}"

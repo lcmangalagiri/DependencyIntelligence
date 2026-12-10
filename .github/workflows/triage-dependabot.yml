@@ -1,0 +1,29 @@
+name: Triage dependency updates
+
+# Dogfoods the merge signal on Dependabot pull requests in this repository.
+# Auto-merge is only enabled for updates the analysis calls "low-risk", and it still waits
+# for the required status checks in branch protection.
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  triage:
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: risk
+        uses: ./
+
+      - name: Enable auto-merge for low-risk updates
+        if: steps.risk.outputs.merge-signal == 'low-risk'
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

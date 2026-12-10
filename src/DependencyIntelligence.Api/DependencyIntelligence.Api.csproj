@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.SemanticKernel.Core" Version="1.*" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DependencyIntelligence.Core\DependencyIntelligence.Core.csproj" />
+    <ProjectReference Include="..\DependencyIntelligence.KnowledgeGraph\DependencyIntelligence.KnowledgeGraph.csproj" />
+    <ProjectReference Include="..\DependencyIntelligence.SemanticKernel\DependencyIntelligence.SemanticKernel.csproj" />
+    <ProjectReference Include="..\DependencyIntelligence.RiskEngine\DependencyIntelligence.RiskEngine.csproj" />
+    <ProjectReference Include="..\DependencyIntelligence.Rollout\DependencyIntelligence.Rollout.csproj" />
+    <ProjectReference Include="..\DependencyIntelligence.McpServer\DependencyIntelligence.McpServer.csproj" />
+  </ItemGroup>
+
+</Project>

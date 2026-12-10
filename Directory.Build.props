@@ -1,0 +1,14 @@
+<Project>
+
+  <!-- Shared package metadata. Only PackAsTool/IsPackable projects use it when packing. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Authors>lcmangalagiri</Authors>
+    <Copyright>Copyright 2026 lcmangalagiri</Copyright>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/lcmangalagiri/DependencyIntelligence</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/lcmangalagiri/DependencyIntelligence</PackageProjectUrl>
+  </PropertyGroup>
+
+</Project>

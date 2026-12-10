@@ -1,0 +1,88 @@
+# ═══════════════════════════════════════════════════════════════════
+# Dependency Intelligence PR Agent - Pipeline Template
+# ═══════════════════════════════════════════════════════════════════
+# Add this to any repo's PR pipeline to get automatic dependency
+# risk analysis on every Pull Request.
+#
+# Usage in your azure-pipelines.yml:
+#
+#   resources:
+#     repositories:
+#       - repository: DependencyIntelligence
+#         type: git
+#         name: YourProject/DependencyIntelligence
+#         ref: main
+#
+#   stages:
+#     - template: pipelines/pr-agent-task.yml@DependencyIntelligence
+#       parameters:
+#         blockOnHighRisk: true   # fail the build on Critical risk
+#         postComment: true       # post the report as a PR thread and status
+#
+# ═══════════════════════════════════════════════════════════════════
+
+parameters:
+  - name: blockOnHighRisk
+    type: boolean
+    default: false
+    displayName: 'Fail the build on Critical risk'
+
+  - name: postComment
+    type: boolean
+    default: true
+    displayName: 'Post analysis as PR comment'
+
+  - name: dotnetVersion
+    type: string
+    default: '10.x'
+    displayName: '.NET SDK version'
+
+stages:
+  - stage: DependencyIntelligence
+    displayName: '🧠 Dependency Intelligence'
+    condition: eq(variables['Build.Reason'], 'PullRequest')
+    jobs:
+      - job: AnalyzeDependencies
+        displayName: 'Analyze Dependency Changes'
+        pool:
+          vmImage: 'windows-latest'
+        steps:
+          - checkout: self
+            fetchDepth: 0
+
+          - checkout: DependencyIntelligence
+            path: 'dep-intel'
+
+          - task: UseDotNet@2
+            displayName: 'Install .NET SDK'
+            inputs:
+              version: ${{ parameters.dotnetVersion }}
+
+          - task: DotNetCoreCLI@2
+            displayName: 'Restore PR Agent'
+            inputs:
+              command: 'restore'
+              projects: '$(Agent.BuildDirectory)/dep-intel/src/DependencyIntelligence.PrAgent/DependencyIntelligence.PrAgent.csproj'
+
+          - task: DotNetCoreCLI@2
+            displayName: 'Run Dependency Intelligence PR Agent'
+            inputs:
+              command: 'run'
+              projects: '$(Agent.BuildDirectory)/dep-intel/src/DependencyIntelligence.PrAgent/DependencyIntelligence.PrAgent.csproj'
+              arguments: >-
+                --configuration Release
+                --
+                ${{ if eq(parameters.blockOnHighRisk, true) }}:
+                  --block-on-high-risk
+            env:
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+              DEPINTEL_POST_COMMENT: ${{ parameters.postComment }}
+
+          - script: |
+              echo "##[section]Dependency Intelligence Results"
+              echo "Risk Level: $(DepIntel.RiskLevel)"
+              echo "Merge Signal: $(DepIntel.MergeSignal)"
+              echo "Change Count: $(DepIntel.ChangeCount)"
+              echo "Should Block: $(DepIntel.ShouldBlock)"
+            displayName: 'Print Results Summary'
+            condition: always()

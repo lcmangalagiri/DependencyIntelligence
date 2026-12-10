@@ -1,0 +1,70 @@
+@DependencyIntelligence.Api_HostAddress = http://localhost:5135
+
+### Health Check
+GET {{DependencyIntelligence.Api_HostAddress}}/health
+Accept: application/json
+
+### Search Knowledge Graph
+GET {{DependencyIntelligence.Api_HostAddress}}/api/graph/search?query=Json
+Accept: application/json
+
+### Get Node Details
+GET {{DependencyIntelligence.Api_HostAddress}}/api/graph/nodes/nuget-newtonsoft-json
+Accept: application/json
+
+### Get Dependents (who uses this?)
+GET {{DependencyIntelligence.Api_HostAddress}}/api/graph/nodes/nuget-system-text-json/dependents?includeTransitive=true
+Accept: application/json
+
+### Get Affected Repos
+GET {{DependencyIntelligence.Api_HostAddress}}/api/graph/nodes/nuget-newtonsoft-json/affected-repos
+Accept: application/json
+
+### Compute Risk Score
+GET {{DependencyIntelligence.Api_HostAddress}}/api/risk/nuget-newtonsoft-json?targetVersion=14.0.0
+Accept: application/json
+
+### Impact Analysis
+GET {{DependencyIntelligence.Api_HostAddress}}/api/risk/nuget-system-text-json/impact?fromVersion=8.0.0&toVersion=9.0.0
+Accept: application/json
+
+### Predict Breaking Change
+GET {{DependencyIntelligence.Api_HostAddress}}/api/risk/nuget-newtonsoft-json/breaking-change?fromVersion=13.0.3&toVersion=14.0.0
+Accept: application/json
+
+### Create Rollout Plan
+POST {{DependencyIntelligence.Api_HostAddress}}/api/rollout/plans
+Content-Type: application/json
+
+{
+  "nodeId": "nuget-newtonsoft-json",
+  "targetVersion": "14.0.0",
+  "strategy": "RiskBased"
+}
+
+### Get Active Rollout Plans
+GET {{DependencyIntelligence.Api_HostAddress}}/api/rollout/plans/active
+Accept: application/json
+
+### Detect Duplicate Dependencies
+GET {{DependencyIntelligence.Api_HostAddress}}/api/graph/duplicates?organization=ExampleOrg
+Accept: application/json
+
+### Complexity Analysis
+GET {{DependencyIntelligence.Api_HostAddress}}/api/graph/complexity/repo-platform-core
+Accept: application/json
+
+### MCP: List Available Tools
+GET {{DependencyIntelligence.Api_HostAddress}}/mcp/tools
+Accept: application/json
+
+### MCP: Execute Risk Check Tool
+POST {{DependencyIntelligence.Api_HostAddress}}/mcp/tools/dependency_risk_check/execute
+Content-Type: application/json
+
+{
+  "packageId": "nuget-newtonsoft-json",
+  "targetVersion": "14.0.0"
+}
+
+###

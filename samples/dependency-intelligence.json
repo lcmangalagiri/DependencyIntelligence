@@ -1,0 +1,12 @@
+{
+  "riskEngine": {
+    "breakingChangeWeight": 0.3,
+    "securityWeight": 0.2,
+    "stabilityWeight": 0.15,
+    "complexityWeight": 0.15,
+    "blastRadiusWeight": 0.2
+  },
+  "autoMerge": { "maxRisk": "Low" },
+  "apiDiff": { "enabled": true, "maxPackages": 25 },
+  "labels": { "apply": true }
+}

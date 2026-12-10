@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>dep-intel-pr-agent</AssemblyName>
+
+    <!-- Install as a global tool: dotnet tool install DependencyIntelligence.PrAgent (see README) -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>dep-intel-pr-agent</ToolCommandName>
+    <PackageId>DependencyIntelligence.PrAgent</PackageId>
+    <Description>Analyzes dependency changes in pull requests: risk scoring, vulnerability lookup (OSV) and impact analysis for GitHub Actions and Azure Pipelines.</Description>
+    <PackageTags>dependencies;security;osv;pull-request;github-actions;azure-pipelines</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\NOTICE" Pack="true" PackagePath="\" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\DISCLAIMER.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DependencyIntelligence.Core\DependencyIntelligence.Core.csproj" />
+    <ProjectReference Include="..\DependencyIntelligence.KnowledgeGraph\DependencyIntelligence.KnowledgeGraph.csproj" />
+    <ProjectReference Include="..\DependencyIntelligence.RiskEngine\DependencyIntelligence.RiskEngine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.*" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.*" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.*" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.*" />
+  </ItemGroup>
+
+</Project>
