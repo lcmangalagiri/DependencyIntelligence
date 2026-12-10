@@ -113,6 +113,17 @@ public sealed class PrAnalysisOrchestrator
         if (allChanges.Count == 0)
         {
             _logger.LogInformation("No dependency changes detected in this PR");
+
+            // Never let "0 changes" look like "checked and clean" when dependency files did change.
+            // A more specific warning (malformed file, needs git contents) already explains the gap, so do not repeat it.
+            var changedFiles = fileDiffs.Where(f => PrDiffAnalyzer.IsDependencyFile(f.Path)).Select(f => f.Path).ToList();
+            if (changedFiles.Count > 0 && warnings.Count == 0)
+            {
+                warnings.Add($"{changedFiles.Count} dependency file(s) changed ({string.Join(", ", changedFiles.Take(5))}{(changedFiles.Count > 5 ? ", ..." : "")}), "
+                    + "but no package was added, removed or moved to a different version. "
+                    + "Versions defined through build properties or non-version specifiers (workspace:, file:, git+) are not analyzed.");
+            }
+
             return new PrAnalysisReport { OverallRisk = RiskLevel.Low, Warnings = warnings };
         }
 

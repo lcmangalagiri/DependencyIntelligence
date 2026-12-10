@@ -88,7 +88,52 @@ public class ManifestParserTests
             """;
 
         Pairs(ManifestParser.Parse("src/App.csproj", csproj)).Should().BeEquivalentTo(
-            [("Newtonsoft.Json", "13.0.1"), ("Serilog", "3.0.0"), ("Moq", "4.20.0"), ("Pinned", "1.0.0")]);
+            [("Newtonsoft.Json", "13.0.1"), ("Serilog", "3.0.0"), ("Moq", "4.20.0"), ("Pinned", "1.0.0"), ("Floating", "1.*")]);
+    }
+
+    [Fact]
+    public async Task DependabotBumpOfAFloatingVersion_IsDetected_NotReportedAsZeroChanges()
+    {
+        // The exact change Dependabot made in this repository: Version="10.*" became Version="11.*"
+        var graph = new KnowledgeGraphService(NullLogger<KnowledgeGraphService>.Instance);
+        var orchestrator = new PrAnalysisOrchestrator(new PrDiffAnalyzer(), new RiskEngineService(graph, NullLogger<RiskEngineService>.Instance), graph,
+            NullLogger<PrAnalysisOrchestrator>.Instance);
+        const string before = """<Project><ItemGroup><PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.*" /></ItemGroup></Project>""";
+        const string after = """<Project><ItemGroup><PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.*" /></ItemGroup></Project>""";
+
+        var report = await orchestrator.AnalyzeAsync([new PrFileDiff { Path = "src/Lib/Lib.csproj", DiffContent = "", BaseContent = before, HeadContent = after }]);
+
+        var change = report.Changes.Should().ContainSingle().Subject;
+        (change.Change.OldVersion, change.Change.NewVersion).Should().Be(("10.*", "11.*"));
+        change.Risk!.MajorVersionBump.Should().BeTrue();
+        report.MergeSignal.Should().Be(MergeSignal.NeedsReview, "a major bump needs a person");
+    }
+
+    [Fact]
+    public async Task ADependencyFileThatChangedWithoutAnyPackageChange_SaysSoInsteadOfReportingACleanZero()
+    {
+        var graph = new KnowledgeGraphService(NullLogger<KnowledgeGraphService>.Instance);
+        var orchestrator = new PrAnalysisOrchestrator(new PrDiffAnalyzer(), new RiskEngineService(graph, NullLogger<RiskEngineService>.Instance), graph,
+            NullLogger<PrAnalysisOrchestrator>.Instance);
+        const string before = """<Project><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>""";
+        const string after = """<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""";
+
+        var report = await orchestrator.AnalyzeAsync([new PrFileDiff { Path = "App.csproj", DiffContent = "", BaseContent = before, HeadContent = after }]);
+
+        report.Changes.Should().BeEmpty();
+        report.Warnings.Should().ContainSingle().Which.Should().Contain("App.csproj").And.Contain("no package was added, removed or moved");
+    }
+
+    [Fact]
+    public async Task NoDependencyFilesAtAll_ProducesNoWarning()
+    {
+        var graph = new KnowledgeGraphService(NullLogger<KnowledgeGraphService>.Instance);
+        var orchestrator = new PrAnalysisOrchestrator(new PrDiffAnalyzer(), new RiskEngineService(graph, NullLogger<RiskEngineService>.Instance), graph,
+            NullLogger<PrAnalysisOrchestrator>.Instance);
+
+        var report = await orchestrator.AnalyzeAsync([new PrFileDiff { Path = "README.md", DiffContent = "+hello" }]);
+
+        report.Warnings.Should().BeEmpty();
     }
 
     [Fact]

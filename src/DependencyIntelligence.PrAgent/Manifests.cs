@@ -133,8 +133,10 @@ public static partial class ManifestParser
     }
 
     /// <summary>
-    /// "13.0.1" stays; "[13.0.1]" and "[13.0.1, )" become "13.0.1" (NuGet resolves the lowest matching version);
-    /// MSBuild properties "$(Foo)" and wildcards that cannot be resolved from the file return null.
+    /// "13.0.1" stays; "[13.0.1]" and "[13.0.1, )" become "13.0.1" (NuGet resolves the lowest matching version).
+    /// Floating versions such as "10.*" are kept as written so that moving to "11.*" is seen as a change; they cannot be
+    /// looked up in the vulnerability database, and the report says so. MSBuild properties "$(Foo)" cannot be resolved
+    /// from the file and return null.
     /// </summary>
     private static string? NormalizeNuGetVersion(string? raw)
     {
@@ -151,7 +153,7 @@ public static partial class ManifestParser
             version = version.Trim();
         }
 
-        return version.Length == 0 || version.Contains('*') ? null : version;
+        return version.Length == 0 ? null : version;
     }
 
     // ── Maven ───────────────────────────────────────────────
