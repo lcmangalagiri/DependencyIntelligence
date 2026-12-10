@@ -143,6 +143,15 @@ public class MergeSignalTests
         => PackageLinks.For(ecosystem, name, version).Should().Be(expected);
 
     [Theory]
+    [InlineData("NuGet", "Microsoft.Extensions.Logging.Abstractions", "11.*", "https://www.nuget.org/packages/Microsoft.Extensions.Logging.Abstractions")]
+    [InlineData("npm", "react", "18.x", "https://www.npmjs.com/package/react")]
+    [InlineData("npm", "left-pad", ">=1.0.0 <2.0.0", "https://www.npmjs.com/package/left-pad")]
+    [InlineData("NuGet", "Pinned", "[1.0, 2.0)", "https://www.nuget.org/packages/Pinned")]
+    [InlineData("Go", "github.com/x/y", "v1.*", "https://pkg.go.dev/github.com/x/y")]
+    public void PackageLinks_PointToThePackagePageWhenTheVersionIsARangeOrWildcard(string ecosystem, string name, string version, string expected)
+        => PackageLinks.For(ecosystem, name, version).Should().Be(expected);
+
+    [Theory]
     [InlineData("vcpkg")]
     [InlineData("Maven")]
     [InlineData("Conan")]
