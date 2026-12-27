@@ -1,5 +1,5 @@
 name: 'Dependency Intelligence'
-description: 'Risk, vulnerability and impact analysis for dependency changes in pull requests. Automated analysis; may be incomplete or wrong (see DISCLAIMER.md).'
+description: 'Risk, vulnerability and impact analysis for dependency changes in pull requests.'
 author: 'lcmangalagiri'
 
 branding:
