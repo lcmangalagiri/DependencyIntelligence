@@ -321,7 +321,11 @@ The PR agent above is the core of this project and the part with the most testin
 
 The graph lives in memory and is saved as a JSON snapshot so it survives restarts. The API loads `DependencyIntelligence:GraphStoragePath` (default `data/knowledge-graph.json`) at startup, saves it every 30 seconds when it changed, and saves once more on shutdown. Set the path to empty to run purely in memory. For multiple API instances, back `IKnowledgeGraphService` with a graph database instead.
 
-Demo data is opt-in: `DependencyIntelligence:SeedDemoData` is `true` in `appsettings.Development.json` and only applies to an empty graph. Real data comes from `POST /api/graph/ingest`. The PR agent does not need a pre-populated graph: it scans the target branch itself.
+Demo data is opt-in: `DependencyIntelligence:SeedDemoData` is `true` in `appsettings.Development.json` and only applies to an empty graph. Real data comes from `POST /api/graph/ingest`: send the repository, and describe its packages in `nodes` (id, name, version, ecosystem). Packages listed only by ID still link the repository to them (`affected-repos`), but cannot be searched or scored; the response lists them in `packagesWithoutDetails`. Sending a package again replaces its stored details. The PR agent does not need a pre-populated graph: it scans the target branch itself.
+
+### Public API comparison
+
+The API compares the public API of the current and target versions of NuGet and Maven packages, as the PR agent does. This downloads both packages from nuget.org or Maven Central the first time an upgrade is scored; if that fails or takes longer than 30 seconds, the score uses version signals only. Set `DependencyIntelligence:ApiDiffEnabled` to `false` to turn it off.
 
 ### Risk history
 
@@ -347,7 +351,8 @@ Exposed via the `/mcp/tools` endpoint:
 
 | Tool | Description |
 |------|-------------|
-| `dependency_risk_check` | Risk score, breaking change probability, blast radius |
+| `dependency_risk_check` | Risk score and level with the reasoning: risk factors, component risks and their weights, advisories, public API comparison |
+| `dependency_risk_history` | Earlier risk scores for a package, newest first |
 | `dependency_impact` | Affected repos, teams and pipelines, plus the risk score |
 | `dependency_search` | Search the org-wide knowledge graph |
 | `rollout_plan_create` | Generate a rollout plan |
@@ -355,11 +360,50 @@ Exposed via the `/mcp/tools` endpoint:
 | `detect_duplicates` | Find packages used at several versions |
 | `complexity_analysis` | Repository dependency complexity metrics |
 
+Tools that take a `packageId` accept a package name (`Newtonsoft.Json`) or the exact node ID from `dependency_search`. A package that is not in the graph, or a name that matches several versions, returns an error instead of a score.
+
+These are plain HTTP endpoints that describe and run the tools; they do not implement the MCP transport, so a standard MCP client needs an adapter.
+
+#### Example: the reasoning behind a score
+
+With the demo data loaded, an agent can ask how risky it is to move Newtonsoft.Json from 13.0.3 to 14.0.0:
+
+```bash
+curl -X POST http://localhost:5135/mcp/tools/dependency_risk_check/execute \
+  -H "Content-Type: application/json" \
+  -d '{"packageId": "Newtonsoft.Json", "targetVersion": "14.0.0"}'
+```
+
+The result's `content` is a JSON string. Decoded and shortened:
+
+```json
+{
+  "OverallScore": 0.352,
+  "Level": "Medium",
+  "BreakingChangeRisk": 0.9,
+  "SecurityRisk": 0.05,
+  "StabilityRisk": 0.3,
+  "ComplexityRisk": 0.1,
+  "BlastRadius": 0.06,
+  "Weights": { "BreakingChange": 0.3, "Security": 0.2, "Stability": 0.15, "Complexity": 0.15, "BlastRadius": 0.2 },
+  "RiskFactors": ["Major version bump detected"],
+  "AdvisoryIds": [],
+  "SuggestedMinimumVersion": null,
+  "ApiBreaking": null
+}
+```
+
+- The overall score is the sum of each component times its weight: `0.9 × 0.3 + 0.05 × 0.2 + 0.3 × 0.15 + 0.1 × 0.15 + 0.06 × 0.2 = 0.352`. Serious known vulnerabilities can raise it to a minimum level; `RiskFactors` says when that happened.
+- `RiskFactors` lists the main reasons in plain language. It does not explain every component: here nothing states why stability is 0.3.
+- `ApiBreaking` is `null` because the public APIs could not be compared.
+
 ### Semantic Kernel plugin
 
-Functions callable by LLMs via Semantic Kernel (the plugin needs no AI model connector; the host application brings the model): `analyze_upgrade_risk`, `get_impact_analysis`, `create_rollout_plan`, `advance_rollout`, `detect_duplicates`, `analyze_complexity`, `search_dependencies`. Every MCP result carries a `notice` field and every plugin output ends with the disclaimer.
+Functions callable by LLMs via Semantic Kernel (the plugin needs no AI model connector; the host application brings the model): `analyze_upgrade_risk`, `get_impact_analysis`, `create_rollout_plan`, `advance_rollout`, `detect_duplicates`, `analyze_complexity`, `search_dependencies`. They find packages the same way as the MCP tools. Every MCP result carries a `notice` field and every plugin output ends with the disclaimer.
 
 ## Experimental: REST API
+
+Enum values such as risk levels and rollout strategies are returned as names (`"Medium"`, `"RiskBased"`). Requests accept names or numbers. `src/DependencyIntelligence.Api/DependencyIntelligence.Api.http` has runnable examples of the main endpoints.
 
 ### Knowledge graph
 
@@ -374,7 +418,7 @@ Functions callable by LLMs via Semantic Kernel (the plugin needs no AI model con
 | GET | `/api/graph/duplicates?organization=` | Detect duplicates |
 | GET | `/api/graph/complexity/{repositoryId}` | Complexity analysis |
 | GET | `/api/graph/snapshot` | Export the whole graph (input for the PR agent's `--graph-snapshot`) |
-| POST | `/api/graph/ingest` | Ingest repository dependencies |
+| POST | `/api/graph/ingest` | Ingest a repository, its packages and their dependencies |
 
 ### Risk engine
 
@@ -384,6 +428,8 @@ Functions callable by LLMs via Semantic Kernel (the plugin needs no AI model con
 | GET | `/api/risk/{nodeId}/history?count=` | Recent risk scores, newest first |
 | GET | `/api/risk/{nodeId}/impact?fromVersion=&toVersion=` | Impact analysis |
 | GET | `/api/risk/{nodeId}/breaking-change?fromVersion=&toVersion=` | Breaking change prediction (major-version heuristic) |
+
+The risk, history and impact endpoints and `POST /api/rollout/plans` accept a node ID or a package name, and return 404 with an explanation when the package is not in the graph or the name matches several versions. Encode a slash in an ID as `%2F` (`npm:@types%2Fnode@18.0.0`).
 
 ### Rollout planning
 

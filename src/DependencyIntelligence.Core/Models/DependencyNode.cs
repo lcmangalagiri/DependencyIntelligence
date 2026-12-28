@@ -89,7 +89,25 @@ public sealed class RiskScore
     /// </summary>
     public bool? ApiBreaking { get; init; }
     public List<string> RiskFactors { get; init; } = [];
+
+    /// <summary>
+    /// The weights <see cref="OverallScore"/> was computed with. The overall score is the weighted sum of the component
+    /// risks, unless known vulnerabilities raised it to a minimum (<see cref="RiskFactors"/> says so when they did).
+    /// </summary>
+    public RiskWeights? Weights { get; init; }
     public DateTimeOffset ComputedAt { get; init; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>
+/// Share of each component risk in the overall score. The values sum to 1.
+/// </summary>
+public sealed class RiskWeights
+{
+    public double BreakingChange { get; init; }
+    public double Security { get; init; }
+    public double Stability { get; init; }
+    public double Complexity { get; init; }
+    public double BlastRadius { get; init; }
 }
 
 public enum RiskLevel
