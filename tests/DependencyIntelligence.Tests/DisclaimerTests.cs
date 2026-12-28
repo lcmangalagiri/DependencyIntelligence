@@ -98,6 +98,29 @@ public class DisclaimerTests
     }
 
     [Fact]
+    public async Task SemanticKernelPlugin_FindsPackagesByName_AndNeverScoresUnknownOnes()
+    {
+        await _graph.AddNodeAsync(new DependencyNode { Id = "nuget:serilog@3.1.1", Name = "Serilog", Version = "3.1.1", Ecosystem = "NuGet" });
+        var plugin = new DependencyIntelligencePlugin(_graph, _risk, _rollout);
+
+        (await plugin.AnalyzeUpgradeRiskAsync("Serilog", "4.0.0")).Should().Contain("Major version bump detected");
+        (await plugin.SearchDependenciesAsync("Serilog")).Should().Contain("nuget:serilog@3.1.1");
+
+        var unknown = new[]
+        {
+            await plugin.AnalyzeUpgradeRiskAsync("Left.Pad", "2.0.0"),
+            await plugin.GetImpactAnalysisAsync("Left.Pad", "1.0.0", "2.0.0"),
+            await plugin.CreateRolloutPlanAsync("Left.Pad", "2.0.0")
+        };
+        foreach (var output in unknown)
+        {
+            output.Should().Contain("not in the knowledge graph").And.Contain(Disclaimer.Short);
+            output.Should().NotContain("Overall Risk").And.NotContain("Aggregate Risk").And.NotContain("Plan ID");
+        }
+        (await _rollout.GetActivePlansAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
     public void PrComment_EndsWithTheNotice()
     {
         var markdown = PrCommentReporter.RenderMarkdown(new PrAnalysisReport());

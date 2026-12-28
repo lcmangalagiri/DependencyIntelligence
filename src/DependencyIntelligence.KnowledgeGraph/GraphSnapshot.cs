@@ -26,6 +26,7 @@ public static class JsonGraphSnapshotStore
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
+        PropertyNameCaseInsensitive = true, // the API exports camelCase, files are saved in PascalCase
         Converters = { new JsonStringEnumConverter() }
     };
 

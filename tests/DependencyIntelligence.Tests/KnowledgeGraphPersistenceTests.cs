@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using DependencyIntelligence.Core.Models;
 using DependencyIntelligence.KnowledgeGraph;
 using FluentAssertions;
@@ -57,6 +59,27 @@ public class KnowledgeGraphPersistenceTests
 
         afterNode.Should().BeGreaterThan(initial);
         graph.Version.Should().BeGreaterThan(afterNode);
+    }
+
+    [Fact]
+    public async Task FileStore_LoadsTheCamelCaseSnapshotExportedByTheApi()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "depintel-" + Guid.NewGuid().ToString("N") + ".json");
+        var apiJson = new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+        try
+        {
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize((await PopulatedGraphAsync()).ExportSnapshot(), apiJson));
+            var loaded = await JsonGraphSnapshotStore.LoadAsync(path);
+
+            loaded!.Nodes.Should().Contain(n => n.Id == "a" && n.Version == "1.0.0");
+            loaded.Edges.Should().ContainSingle(e => e.Type == DependencyType.Direct);
+            loaded.Repositories.Should().ContainSingle(r => r.Id == "r1");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

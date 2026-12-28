@@ -122,7 +122,15 @@ public sealed class RiskEngineService : IRiskEngineService
             ApiBreaking = apiDiff?.IsBreaking,
             AdvisoryIds = security.AdvisoryIds?.ToList() ?? [],
             SuggestedMinimumVersion = security.SuggestedMinimumVersion,
-            RiskFactors = riskFactors
+            RiskFactors = riskFactors,
+            Weights = new RiskWeights
+            {
+                BreakingChange = _weights.BreakingChangeWeight,
+                Security = _weights.SecurityWeight,
+                Stability = _weights.StabilityWeight,
+                Complexity = _weights.ComplexityWeight,
+                BlastRadius = _weights.BlastRadiusWeight
+            }
         };
 
         if (node is not null)

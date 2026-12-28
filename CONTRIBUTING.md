@@ -35,7 +35,7 @@ Forgot? Ticking the box in the pull request template is enough for now, and a ma
 
 ## Good first areas
 
-- **Public API comparison for more ecosystems**: NuGet and Maven are done (`src/DependencyIntelligence.RiskEngine/ApiSurface`). npm packages that ship `.d.ts` files and Rust crates are the natural next ones: implement `IApiSurfaceComparer` for an ecosystem and add it to the composite in the PR agent. Detecting made-sealed types and interface additions is also open.
+- **Public API comparison for more ecosystems**: NuGet and Maven are done (`src/DependencyIntelligence.RiskEngine/ApiSurface`). npm packages that ship `.d.ts` files and Rust crates are the natural next ones: implement `IApiSurfaceComparer` for an ecosystem and add it to the composite in the PR agent and in the API (`Program.cs` in each). Detecting made-sealed types and interface additions is also open.
 - **Whole-file parsing for the remaining manifests**: `Cargo.toml`, `vcpkg.json`, Conan and CMake files, and `*.vcxproj` still use the diff-based parsers (`PrDiffAnalyzer`). `package.json`, `.csproj`, `pom.xml`, `packages.config`, `requirements.txt` and `go.mod` already parse as whole files (`Manifests.cs`).
 - **More lockfile formats**: see `Lockfiles.cs`. `Gemfile.lock`, `composer.lock` and others are not read yet.
 - **Package health signals**: last release date, deprecation, maintainer count and OpenSSF Scorecard (for example from deps.dev) as extra risk factors.

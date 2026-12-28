@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using DependencyIntelligence.Api;
 using DependencyIntelligence.Core;
 using DependencyIntelligence.Core.Interfaces;
@@ -6,6 +7,7 @@ using DependencyIntelligence.Core.Models;
 using DependencyIntelligence.KnowledgeGraph;
 using DependencyIntelligence.McpServer;
 using DependencyIntelligence.RiskEngine;
+using DependencyIntelligence.RiskEngine.ApiSurface;
 using DependencyIntelligence.Rollout;
 using DependencyIntelligence.SemanticKernel;
 using Microsoft.OpenApi;
@@ -24,13 +26,34 @@ builder.Services.AddHttpClient<IVulnerabilityService, OsvVulnerabilityService>(c
 builder.Services.AddSingleton<IRiskHistoryStore, InMemoryRiskHistoryStore>();
 builder.Services.AddSingleton(
     builder.Configuration.GetSection("DependencyIntelligence:RiskEngine").Get<RiskEngineOptions>() ?? new RiskEngineOptions());
+
+// Public API comparison downloads packages from nuget.org and Maven Central; turn it off for hosts without that access
+if (builder.Configuration.GetValue("DependencyIntelligence:ApiDiffEnabled", true))
+{
+    builder.Services.AddHttpClient<NuGetApiSurfaceComparer>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(30);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("DependencyIntelligence/1.0");
+    });
+    builder.Services.AddHttpClient<MavenApiSurfaceComparer>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(30);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("DependencyIntelligence/1.0");
+    });
+    builder.Services.AddSingleton<IApiSurfaceComparer>(sp => new CachedApiSurfaceComparer(() =>
+        new CompositeApiSurfaceComparer(
+            sp.GetRequiredService<NuGetApiSurfaceComparer>(),
+            sp.GetRequiredService<MavenApiSurfaceComparer>())));
+}
+
 builder.Services.AddSingleton<IRiskEngineService>(sp =>
     new RiskEngineService(
         sp.GetRequiredService<IKnowledgeGraphService>(),
         sp.GetRequiredService<IVulnerabilityService>(),
         sp.GetRequiredService<ILogger<RiskEngineService>>(),
         sp.GetRequiredService<IRiskHistoryStore>(),
-        sp.GetRequiredService<RiskEngineOptions>()));
+        sp.GetRequiredService<RiskEngineOptions>(),
+        sp.GetService<IApiSurfaceComparer>()));
 builder.Services.AddSingleton<IRolloutService, RolloutService>();
 
 // Graph persistence: snapshot is loaded at startup and saved periodically and on shutdown
@@ -50,6 +73,10 @@ builder.Services.AddSingleton(sp =>
     kernelBuilder.Plugins.AddFromObject(plugin, "DependencyIntelligence");
     return kernelBuilder.Build();
 });
+
+// Enum names in requests and responses ("RiskBased", "High"); numbers are still accepted in requests
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -89,6 +116,18 @@ if (app.Configuration.GetValue<bool>("DependencyIntelligence:SeedDemoData") && g
 
 app.UseHttpsRedirection();
 
+// IDs such as npm:@types/node@18.0.0 contain a slash, which clients send as %2F; it is the one escape routing does not decode
+app.Use((context, next) =>
+{
+    var values = context.Request.RouteValues;
+    foreach (var (key, value) in values.ToList())
+    {
+        if (value is string text && text.Contains("%2F", StringComparison.OrdinalIgnoreCase))
+            values[key] = text.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
+    }
+    return next(context);
+});
+
 // ═══════════════════════════════════════════════════════════
 // Knowledge Graph APIs
 // ═══════════════════════════════════════════════════════════
@@ -127,8 +166,17 @@ app.MapGet("/api/graph/complexity/{repositoryId}", async (string repositoryId, I
 
 app.MapPost("/api/graph/ingest", async (IngestRequest request, IKnowledgeGraphService graph) =>
 {
-    await graph.IngestRepositoryAsync(request.Repository, request.Edges);
-    return Results.Accepted();
+    foreach (var node in request.Nodes ?? [])
+        await graph.AddNodeAsync(node);
+    await graph.IngestRepositoryAsync(request.Repository, request.Edges ?? []);
+
+    // Packages without a node are linked to the repository but cannot be searched or scored, so tell the caller
+    var unknown = new List<string>();
+    foreach (var nodeId in request.Repository.DependencyNodeIds)
+    {
+        if (await graph.GetNodeAsync(nodeId) is null) unknown.Add(nodeId);
+    }
+    return Results.Accepted(value: new { PackagesWithoutDetails = unknown });
 }).WithName("IngestRepository").WithTags("KnowledgeGraph");
 
 // Same format the PR agent loads with --graph-snapshot, for org-wide blast radius in CI
@@ -140,16 +188,16 @@ app.MapGet("/api/graph/snapshot", (KnowledgeGraphService graph) =>
 // Risk Engine APIs
 // ═══════════════════════════════════════════════════════════
 
-app.MapGet("/api/risk/{nodeId}", async (string nodeId, string targetVersion, IRiskEngineService risk) =>
-    Results.Ok(await risk.ComputeRiskAsync(nodeId, targetVersion)))
+app.MapGet("/api/risk/{nodeId}", async (string nodeId, string targetVersion, IKnowledgeGraphService graph, IRiskEngineService risk) =>
+    await ForPackageAsync(graph, nodeId, null, async id => Results.Ok(await risk.ComputeRiskAsync(id, targetVersion))))
     .WithName("ComputeRisk").WithTags("RiskEngine");
 
-app.MapGet("/api/risk/{nodeId}/history", async (string nodeId, int? count, IRiskEngineService risk) =>
-    Results.Ok(await risk.GetHistoricalRiskAsync(nodeId, count ?? 10)))
+app.MapGet("/api/risk/{nodeId}/history", async (string nodeId, int? count, IKnowledgeGraphService graph, IRiskEngineService risk) =>
+    await ForPackageAsync(graph, nodeId, null, async id => Results.Ok(await risk.GetHistoricalRiskAsync(id, count ?? 10))))
     .WithName("GetRiskHistory").WithTags("RiskEngine");
 
-app.MapGet("/api/risk/{nodeId}/impact", async (string nodeId, string fromVersion, string toVersion, IRiskEngineService risk) =>
-    Results.Ok(await risk.AnalyzeImpactAsync(nodeId, fromVersion, toVersion)))
+app.MapGet("/api/risk/{nodeId}/impact", async (string nodeId, string fromVersion, string toVersion, IKnowledgeGraphService graph, IRiskEngineService risk) =>
+    await ForPackageAsync(graph, nodeId, fromVersion, async id => Results.Ok(await risk.AnalyzeImpactAsync(id, fromVersion, toVersion))))
     .WithName("AnalyzeImpact").WithTags("RiskEngine");
 
 app.MapGet("/api/risk/{nodeId}/breaking-change", async (string nodeId, string fromVersion, string toVersion, IRiskEngineService risk) =>
@@ -160,9 +208,12 @@ app.MapGet("/api/risk/{nodeId}/breaking-change", async (string nodeId, string fr
 // Rollout Planning APIs
 // ═══════════════════════════════════════════════════════════
 
-app.MapPost("/api/rollout/plans", async (CreateRolloutRequest request, IRolloutService rollout) =>
-    Results.Created($"/api/rollout/plans/{request.NodeId}",
-        await rollout.CreatePlanAsync(request.NodeId, request.TargetVersion, request.Strategy)))
+app.MapPost("/api/rollout/plans", async (CreateRolloutRequest request, IKnowledgeGraphService graph, IRolloutService rollout) =>
+    await ForPackageAsync(graph, request.NodeId, null, async id =>
+    {
+        var plan = await rollout.CreatePlanAsync(id, request.TargetVersion, request.Strategy);
+        return Results.Created($"/api/rollout/plans/{Uri.EscapeDataString(plan.Id)}", plan);
+    }))
     .WithName("CreateRolloutPlan").WithTags("Rollout");
 
 app.MapGet("/api/rollout/plans/{planId}", async (string planId, IRolloutService rollout) =>
@@ -211,6 +262,14 @@ app.MapGet("/health", () => Results.Ok(new
 })).WithName("HealthCheck");
 
 app.Run();
+
+// Accepts a node ID or a package name; an unknown or ambiguous package is a 404 that explains which IDs to use
+static async Task<IResult> ForPackageAsync(
+    IKnowledgeGraphService graph, string package, string? currentVersion, Func<string, Task<IResult>> action)
+{
+    var (node, error) = await graph.FindPackageAsync(package, currentVersion);
+    return node is null ? Results.Problem(error, statusCode: StatusCodes.Status404NotFound) : await action(node.Id);
+}
 
 // ═══════════════════════════════════════════════════════════
 // ═══════════════════════════════════════════════════════════
@@ -263,6 +322,6 @@ static async Task SeedDemoDataAsync(IServiceProvider services)
 // Request/Response DTOs
 // ═══════════════════════════════════════════════════════════
 
-record IngestRequest(RepositoryInfo Repository, List<DependencyEdge> Edges);
+record IngestRequest(RepositoryInfo Repository, List<DependencyEdge>? Edges, List<DependencyNode>? Nodes);
 record CreateRolloutRequest(string NodeId, string TargetVersion, RolloutStrategy? Strategy);
 record RollbackRequest(string Reason);

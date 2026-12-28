@@ -12,6 +12,9 @@ namespace DependencyIntelligence.SemanticKernel;
 /// </summary>
 public sealed class DependencyIntelligencePlugin
 {
+    private const string PackageIdDescription =
+        "Package name (e.g., Newtonsoft.Json) or the exact ID from search_dependencies. Use the ID when the graph has several versions of the package.";
+
     private readonly IKnowledgeGraphService _graph;
     private readonly IRiskEngineService _riskEngine;
     private readonly IRolloutService _rollout;
@@ -34,10 +37,13 @@ public sealed class DependencyIntelligencePlugin
     [KernelFunction("analyze_upgrade_risk")]
     [Description("Analyze the risk of upgrading a dependency to a target version. Returns risk score, blast radius, and safety recommendation.")]
     public async Task<string> AnalyzeUpgradeRiskAsync(
-        [Description("The package/dependency ID to analyze")] string packageId,
+        [Description(PackageIdDescription)] string packageId,
         [Description("The target version to upgrade to")] string targetVersion)
     {
-        var risk = await _riskEngine.ComputeRiskAsync(packageId, targetVersion);
+        var (node, error) = await _graph.FindPackageAsync(packageId);
+        if (node is null) return WithNotice(error!);
+
+        var risk = await _riskEngine.ComputeRiskAsync(node.Id, targetVersion);
         return WithNotice($"""
             ## Risk Analysis: {packageId} → {targetVersion}
             
@@ -56,13 +62,16 @@ public sealed class DependencyIntelligencePlugin
     }
 
     [KernelFunction("get_impact_analysis")]
-    [Description("Get full impact analysis for upgrading a dependency, including affected repos, teams, and estimated time.")]
+    [Description("Get full impact analysis for upgrading a dependency, including affected repos, teams, pipelines, and the aggregate risk.")]
     public async Task<string> GetImpactAnalysisAsync(
-        [Description("The package/dependency ID")] string packageId,
+        [Description(PackageIdDescription)] string packageId,
         [Description("Current version")] string fromVersion,
         [Description("Target version")] string toVersion)
     {
-        var impact = await _riskEngine.AnalyzeImpactAsync(packageId, fromVersion, toVersion);
+        var (node, error) = await _graph.FindPackageAsync(packageId, fromVersion);
+        if (node is null) return WithNotice(error!);
+
+        var impact = await _riskEngine.AnalyzeImpactAsync(node.Id, fromVersion, toVersion);
         return WithNotice($"""
             ## Impact Analysis: {packageId} {fromVersion} → {toVersion}
             
@@ -84,12 +93,15 @@ public sealed class DependencyIntelligencePlugin
     [KernelFunction("create_rollout_plan")]
     [Description("Create a risk-ordered rollout plan for upgrading a dependency across all affected repos. Selects a strategy from the upgrade's risk.")]
     public async Task<string> CreateRolloutPlanAsync(
-        [Description("The package/dependency ID to roll out")] string packageId,
+        [Description(PackageIdDescription)] string packageId,
         [Description("Target version")] string targetVersion,
         [Description("Optional strategy: Sequential, Parallel, Canary, RiskBased")] string? strategy = null)
     {
+        var (node, error) = await _graph.FindPackageAsync(packageId);
+        if (node is null) return WithNotice(error!);
+
         RolloutStrategy? parsedStrategy = strategy is not null && Enum.TryParse<RolloutStrategy>(strategy, true, out var s) ? s : null;
-        var plan = await _rollout.CreatePlanAsync(packageId, targetVersion, parsedStrategy);
+        var plan = await _rollout.CreatePlanAsync(node.Id, targetVersion, parsedStrategy);
 
         var waveDetails = string.Join("\n", plan.Waves.Select(w =>
             $"  **Wave {w.Order}: {w.Name}** ({w.RepositoryIds.Count} repos)\n" +
@@ -184,7 +196,7 @@ public sealed class DependencyIntelligencePlugin
         if (nodes.Count == 0) return WithNotice($"No dependencies found matching '{query}'.");
 
         var results = string.Join("\n", nodes.Select(n =>
-            $"- **{n.Name}** v{n.Version} ({n.Ecosystem}) | Owner: {n.Owner ?? "unknown"} | Consumers: {n.ConsumerCount}"));
+            $"- **{n.Name}** v{n.Version} ({n.Ecosystem}) | ID: {n.Id} | Owner: {n.Owner ?? "unknown"} | Consumers: {n.ConsumerCount}"));
 
         return WithNotice($"""
             ## Search Results for '{query}'

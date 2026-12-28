@@ -4,6 +4,23 @@
 GET {{DependencyIntelligence.Api_HostAddress}}/health
 Accept: application/json
 
+### Ingest a Repository and the Packages It Uses
+POST {{DependencyIntelligence.Api_HostAddress}}/api/graph/ingest
+Content-Type: application/json
+
+{
+  "repository": {
+    "id": "repo-web",
+    "name": "Web",
+    "team": "Frontend",
+    "dependencyNodeIds": ["npm:@types/node@18.0.0"]
+  },
+  "nodes": [
+    { "id": "npm:@types/node@18.0.0", "name": "@types/node", "version": "18.0.0", "ecosystem": "npm" }
+  ],
+  "edges": []
+}
+
 ### Search Knowledge Graph
 GET {{DependencyIntelligence.Api_HostAddress}}/api/graph/search?query=Json
 Accept: application/json
@@ -22,6 +39,26 @@ Accept: application/json
 
 ### Compute Risk Score
 GET {{DependencyIntelligence.Api_HostAddress}}/api/risk/nuget-newtonsoft-json?targetVersion=14.0.0
+Accept: application/json
+
+### Compute Risk Score by Package Name
+GET {{DependencyIntelligence.Api_HostAddress}}/api/risk/Newtonsoft.Json?targetVersion=14.0.0
+Accept: application/json
+
+### Compute Risk Score for a Scoped npm Package (ingest it first; the slash is sent as %2F)
+GET {{DependencyIntelligence.Api_HostAddress}}/api/risk/npm:@types%2Fnode@18.0.0?targetVersion=20.0.0
+Accept: application/json
+
+### Unknown Package (404 with an explanation instead of a score)
+GET {{DependencyIntelligence.Api_HostAddress}}/api/risk/no-such-package?targetVersion=2.0.0
+Accept: application/json
+
+### Risk History
+GET {{DependencyIntelligence.Api_HostAddress}}/api/risk/nuget-newtonsoft-json/history?count=5
+Accept: application/json
+
+### Export the Graph (input for the PR agent's --graph-snapshot)
+GET {{DependencyIntelligence.Api_HostAddress}}/api/graph/snapshot
 Accept: application/json
 
 ### Impact Analysis
@@ -63,8 +100,17 @@ POST {{DependencyIntelligence.Api_HostAddress}}/mcp/tools/dependency_risk_check/
 Content-Type: application/json
 
 {
-  "packageId": "nuget-newtonsoft-json",
+  "packageId": "Newtonsoft.Json",
   "targetVersion": "14.0.0"
+}
+
+### MCP: Execute Risk History Tool
+POST {{DependencyIntelligence.Api_HostAddress}}/mcp/tools/dependency_risk_history/execute
+Content-Type: application/json
+
+{
+  "packageId": "Newtonsoft.Json",
+  "count": 5
 }
 
 ###

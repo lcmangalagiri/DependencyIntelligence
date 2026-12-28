@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using System.Text.Json.Serialization;
 using DependencyIntelligence.Core;
 using DependencyIntelligence.Core.Interfaces;
 using DependencyIntelligence.Core.Models;
@@ -11,6 +12,12 @@ namespace DependencyIntelligence.McpServer;
 /// </summary>
 public sealed class DependencyIntelligenceMcpTools
 {
+    private const string PackageIdDescription =
+        "Package name (e.g., Newtonsoft.Json, react) or the exact Id from dependency_search. Use the Id when the graph has several versions of the package.";
+
+    // Enum names instead of numbers: an agent cannot know that Level 2 means High
+    private static readonly JsonSerializerOptions ResultJson = new() { Converters = { new JsonStringEnumConverter() } };
+
     private readonly IKnowledgeGraphService _graph;
     private readonly IRiskEngineService _riskEngine;
     private readonly IRolloutService _rollout;
@@ -35,13 +42,15 @@ public sealed class DependencyIntelligenceMcpTools
             new McpToolDefinition
             {
                 Name = "dependency_risk_check",
-                Description = "Check the risk level of upgrading a dependency. Returns risk score, breaking change probability, and blast radius.",
+                Description = "Check the risk of upgrading a dependency and why. Returns OverallScore (0 to 1) and Level (Low, Medium, High, Critical) "
+                    + "with the reasoning: RiskFactors in plain language, the component risks and the Weights that combine them, security AdvisoryIds, "
+                    + "SuggestedMinimumVersion, and ApiBreaking (whether public API was removed or changed; null when it could not be compared).",
                 InputSchema = new
                 {
                     type = "object",
                     properties = new
                     {
-                        packageId = new { type = "string", description = "Package identifier (e.g., Newtonsoft.Json, react)" },
+                        packageId = new { type = "string", description = PackageIdDescription },
                         targetVersion = new { type = "string", description = "Version to upgrade to" }
                     },
                     required = new[] { "packageId", "targetVersion" }
@@ -49,14 +58,29 @@ public sealed class DependencyIntelligenceMcpTools
             },
             new McpToolDefinition
             {
-                Name = "dependency_impact",
-                Description = "Analyze the full impact of a dependency change: affected repos, teams and pipelines, plus the risk score.",
+                Name = "dependency_risk_history",
+                Description = "Get earlier risk scores for a dependency, newest first, each with its reasoning. Shows how the risk changed over time; does not compute a new score.",
                 InputSchema = new
                 {
                     type = "object",
                     properties = new
                     {
-                        packageId = new { type = "string", description = "Package identifier" },
+                        packageId = new { type = "string", description = PackageIdDescription },
+                        count = new { type = "integer", description = "Optional: maximum number of scores to return (default 10)" }
+                    },
+                    required = new[] { "packageId" }
+                }
+            },
+            new McpToolDefinition
+            {
+                Name = "dependency_impact",
+                Description = "Analyze the full impact of a dependency change: affected repos, teams and pipelines, plus the risk score and its reasoning (AggregateRisk).",
+                InputSchema = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        packageId = new { type = "string", description = PackageIdDescription },
                         fromVersion = new { type = "string", description = "Current version" },
                         toVersion = new { type = "string", description = "Target version" }
                     },
@@ -87,7 +111,7 @@ public sealed class DependencyIntelligenceMcpTools
                     type = "object",
                     properties = new
                     {
-                        packageId = new { type = "string", description = "Package to upgrade" },
+                        packageId = new { type = "string", description = PackageIdDescription },
                         targetVersion = new { type = "string", description = "Target version" },
                         strategy = new { type = "string", description = "Optional: Sequential, Parallel, Canary, RiskBased" }
                     },
@@ -144,6 +168,7 @@ public sealed class DependencyIntelligenceMcpTools
         return toolName switch
         {
             "dependency_risk_check" => await ExecuteRiskCheckAsync(arguments),
+            "dependency_risk_history" => await ExecuteRiskHistoryAsync(arguments),
             "dependency_impact" => await ExecuteImpactAsync(arguments),
             "dependency_search" => await ExecuteSearchAsync(arguments),
             "rollout_plan_create" => await ExecuteRolloutCreateAsync(arguments),
@@ -158,8 +183,22 @@ public sealed class DependencyIntelligenceMcpTools
     {
         var packageId = args.GetProperty("packageId").GetString()!;
         var targetVersion = args.GetProperty("targetVersion").GetString()!;
-        var risk = await _riskEngine.ComputeRiskAsync(packageId, targetVersion);
-        return new McpToolResult { Content = JsonSerializer.Serialize(risk) };
+        var (node, error) = await ResolvePackageAsync(packageId);
+        if (node is null) return error!;
+
+        var risk = await _riskEngine.ComputeRiskAsync(node.Id, targetVersion);
+        return Success(risk);
+    }
+
+    private async Task<McpToolResult> ExecuteRiskHistoryAsync(JsonElement args)
+    {
+        var packageId = args.GetProperty("packageId").GetString()!;
+        var count = args.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var n) ? n : 10;
+        var (node, error) = await ResolvePackageAsync(packageId);
+        if (node is null) return error!;
+
+        var history = await _riskEngine.GetHistoricalRiskAsync(node.Id, count);
+        return Success(history);
     }
 
     private async Task<McpToolResult> ExecuteImpactAsync(JsonElement args)
@@ -167,8 +206,11 @@ public sealed class DependencyIntelligenceMcpTools
         var packageId = args.GetProperty("packageId").GetString()!;
         var fromVersion = args.GetProperty("fromVersion").GetString()!;
         var toVersion = args.GetProperty("toVersion").GetString()!;
-        var impact = await _riskEngine.AnalyzeImpactAsync(packageId, fromVersion, toVersion);
-        return new McpToolResult { Content = JsonSerializer.Serialize(impact) };
+        var (node, error) = await ResolvePackageAsync(packageId, fromVersion);
+        if (node is null) return error!;
+
+        var impact = await _riskEngine.AnalyzeImpactAsync(node.Id, fromVersion, toVersion);
+        return Success(impact);
     }
 
     private async Task<McpToolResult> ExecuteSearchAsync(JsonElement args)
@@ -176,7 +218,7 @@ public sealed class DependencyIntelligenceMcpTools
         var query = args.GetProperty("query").GetString()!;
         var ecosystem = args.TryGetProperty("ecosystem", out var eco) ? eco.GetString() : null;
         var results = await _graph.SearchNodesAsync(query, ecosystem);
-        return new McpToolResult { Content = JsonSerializer.Serialize(results) };
+        return Success(results);
     }
 
     private async Task<McpToolResult> ExecuteRolloutCreateAsync(JsonElement args)
@@ -185,29 +227,40 @@ public sealed class DependencyIntelligenceMcpTools
         var targetVersion = args.GetProperty("targetVersion").GetString()!;
         RolloutStrategy? strategy = args.TryGetProperty("strategy", out var s)
             && Enum.TryParse<RolloutStrategy>(s.GetString(), true, out var parsed) ? parsed : null;
-        var plan = await _rollout.CreatePlanAsync(packageId, targetVersion, strategy);
-        return new McpToolResult { Content = JsonSerializer.Serialize(plan) };
+        var (node, error) = await ResolvePackageAsync(packageId);
+        if (node is null) return error!;
+
+        var plan = await _rollout.CreatePlanAsync(node.Id, targetVersion, strategy);
+        return Success(plan);
     }
 
     private async Task<McpToolResult> ExecuteRolloutStatusAsync()
     {
         var plans = await _rollout.GetActivePlansAsync();
-        return new McpToolResult { Content = JsonSerializer.Serialize(plans) };
+        return Success(plans);
     }
 
     private async Task<McpToolResult> ExecuteDuplicatesAsync(JsonElement args)
     {
         var org = args.TryGetProperty("organization", out var o) ? o.GetString() : null;
         var duplicates = await _graph.DetectDuplicatesAsync(org);
-        return new McpToolResult { Content = JsonSerializer.Serialize(duplicates) };
+        return Success(duplicates);
     }
 
     private async Task<McpToolResult> ExecuteComplexityAsync(JsonElement args)
     {
         var repoId = args.GetProperty("repositoryId").GetString()!;
         var analysis = await _graph.AnalyzeComplexityAsync(repoId);
-        return new McpToolResult { Content = JsonSerializer.Serialize(analysis) };
+        return Success(analysis);
     }
+
+    private async Task<(DependencyNode? Node, McpToolResult? Error)> ResolvePackageAsync(string packageId, string? currentVersion = null)
+    {
+        var (node, error) = await _graph.FindPackageAsync(packageId, currentVersion);
+        return (node, node is null ? new McpToolResult { IsError = true, Content = error! } : null);
+    }
+
+    private static McpToolResult Success<T>(T value) => new() { Content = JsonSerializer.Serialize(value, ResultJson) };
 }
 
 /// <summary>MCP tool manifest.</summary>
