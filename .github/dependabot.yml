@@ -29,6 +29,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Swashbuckle.AspNetCore"
         update-types: ["version-update:semver-major"]
+      # From 2.5.0 on, the MCP SDK requires Microsoft.Extensions 11.x. Move past 2.4.x together with .NET.
+      - dependency-name: "ModelContextProtocol*"
+        versions: [">= 2.5.0"]
       # FluentAssertions 8 and later are no longer Apache-2.0. Check the license before moving off 6.x.
       - dependency-name: "FluentAssertions"
         update-types: ["version-update:semver-major"]

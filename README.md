@@ -304,7 +304,7 @@ graph TD
 | **DependencyIntelligence.RiskEngine** | Risk scoring from OSV.dev data, version signals and public API comparison (NuGet, Maven), blast radius, risk history, and the breaking-change benchmark |
 | **DependencyIntelligence.Rollout** | Wave-based rollout planning (Sequential, Parallel, Canary, RiskBased) with pluggable validation checks (experimental) |
 | **DependencyIntelligence.PrAgent** | The PR agent and CLI: manifest and lockfile parsing, repository scanning, merge signal, GitHub and Azure DevOps reporting |
-| **DependencyIntelligence.McpServer** | Model Context Protocol tool definitions for AI agent integration (experimental) |
+| **DependencyIntelligence.McpServer** | Model Context Protocol server and tools for AI agent integration, hosted by the API (experimental) |
 | **DependencyIntelligence.SemanticKernel** | Semantic Kernel plugin exposing the analysis as LLM-callable functions, with no AI model connector (experimental) |
 | **DependencyIntelligence.Api** | ASP.NET Core 10 Minimal API exposing the engine over REST (experimental) |
 | **DependencyIntelligence.Benchmark** (`tools/`) | Measures breaking-change prediction against a labeled dataset, and compares the public API of two package versions |
@@ -347,7 +347,39 @@ Register your own `IWaveCheck` implementations (CI status, health probes) and pa
 
 ### MCP tools
 
-Exposed via the `/mcp/tools` endpoint:
+The API is an MCP server at `/mcp` (Streamable HTTP transport), so standard MCP clients can connect to it directly.
+
+#### Connect a client
+
+Start the API. In development it loads demo data when its graph is empty:
+
+```bash
+dotnet run --project src/DependencyIntelligence.Api --launch-profile http
+```
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http dependency-intelligence http://localhost:5135/mcp
+```
+
+**VS Code** (`.vscode/mcp.json`)
+
+```json
+{
+  "servers": {
+    "dependency-intelligence": { "type": "http", "url": "http://localhost:5135/mcp" }
+  }
+}
+```
+
+Other clients need the same URL and the Streamable HTTP transport. Clients that only start local commands (stdio) are not supported directly.
+
+Then ask, for example: *"How risky is it to upgrade Serilog to 4.0.0, and why?"* To see the protocol without a client, run the MCP requests in `src/DependencyIntelligence.Api/DependencyIntelligence.Api.http`.
+
+> **The server has no authentication.** Anyone who can reach it can read the graph and create rollout plans, so keep it on localhost or put it behind a gateway that authenticates callers. Browser requests to `/mcp` are accepted only from localhost pages; add other origins to `DependencyIntelligence:McpAllowedOrigins`.
+
+#### Tools
 
 | Tool | Description |
 |------|-------------|
@@ -362,7 +394,7 @@ Exposed via the `/mcp/tools` endpoint:
 
 Tools that take a `packageId` accept a package name (`Newtonsoft.Json`) or the exact node ID from `dependency_search`. A package that is not in the graph, or a name that matches several versions, returns an error instead of a score.
 
-These are plain HTTP endpoints that describe and run the tools; they do not implement the MCP transport, so a standard MCP client needs an adapter.
+All tools are marked read-only except `rollout_plan_create`, which stores a plan. Scripts that do not speak MCP can run the same tools over plain HTTP with `/mcp/tools/{toolName}/execute`, as below.
 
 #### Example: the reasoning behind a score
 
@@ -399,7 +431,7 @@ The result's `content` is a JSON string. Decoded and shortened:
 
 ### Semantic Kernel plugin
 
-Functions callable by LLMs via Semantic Kernel (the plugin needs no AI model connector; the host application brings the model): `analyze_upgrade_risk`, `get_impact_analysis`, `create_rollout_plan`, `advance_rollout`, `detect_duplicates`, `analyze_complexity`, `search_dependencies`. They find packages the same way as the MCP tools. Every MCP result carries a `notice` field and every plugin output ends with the disclaimer.
+Functions callable by LLMs via Semantic Kernel (the plugin needs no AI model connector; the host application brings the model): `analyze_upgrade_risk`, `get_impact_analysis`, `create_rollout_plan`, `advance_rollout`, `detect_duplicates`, `analyze_complexity`, `search_dependencies`. They find packages the same way as the MCP tools. Every MCP result carries a notice and every plugin output ends with the disclaimer.
 
 ## Experimental: REST API
 
@@ -446,8 +478,9 @@ The risk, history and impact endpoints and `POST /api/rollout/plans` accept a no
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/mcp/tools` | List available MCP tools |
-| POST | `/mcp/tools/{toolName}/execute` | Execute MCP tool |
+| POST | `/mcp` | MCP server (Streamable HTTP) for MCP clients |
+| GET | `/mcp/tools` | List the tools over plain HTTP |
+| POST | `/mcp/tools/{toolName}/execute` | Run a tool over plain HTTP |
 
 ## Development
 

@@ -61,8 +61,8 @@ var graphStoragePath = builder.Configuration["DependencyIntelligence:GraphStorag
 if (!string.IsNullOrWhiteSpace(graphStoragePath))
     builder.Services.AddHostedService<GraphSnapshotSaver>();
 
-// MCP tools
-builder.Services.AddSingleton<DependencyIntelligenceMcpTools>();
+// MCP tools and server
+builder.Services.AddDependencyIntelligenceMcp();
 
 // Semantic Kernel
 builder.Services.AddSingleton<DependencyIntelligencePlugin>();
@@ -114,6 +114,7 @@ if (app.Configuration.GetValue<bool>("DependencyIntelligence:SeedDemoData") && g
     await SeedDemoDataAsync(app.Services);
 }
 
+app.UseMcpOriginCheck(app.Configuration.GetSection("DependencyIntelligence:McpAllowedOrigins").Get<string[]>() ?? []);
 app.UseHttpsRedirection();
 
 // IDs such as npm:@types/node@18.0.0 contain a slash, which clients send as %2F; it is the one escape routing does not decode
@@ -240,6 +241,10 @@ app.MapPost("/api/rollout/plans/{planId}/waves/{waveOrder:int}/validate", async 
 // MCP Protocol Endpoints
 // ═══════════════════════════════════════════════════════════
 
+// Streamable HTTP transport for standard MCP clients
+app.MapMcp("/mcp");
+
+// The same tools as plain HTTP, for scripts and clients that do not speak MCP
 app.MapGet("/mcp/tools", () => Results.Ok(DependencyIntelligenceMcpTools.GetManifest()))
     .WithName("ListMcpTools").WithTags("MCP");
 
