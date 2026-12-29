@@ -91,11 +91,51 @@ Accept: application/json
 GET {{DependencyIntelligence.Api_HostAddress}}/api/graph/complexity/repo-platform-core
 Accept: application/json
 
-### MCP: List Available Tools
+### MCP Server: Connect (the requests a standard MCP client sends; responses arrive as server-sent events)
+POST {{DependencyIntelligence.Api_HostAddress}}/mcp
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "initialize",
+  "params": {
+    "protocolVersion": "2025-06-18",
+    "capabilities": {},
+    "clientInfo": { "name": "http-file", "version": "1.0" }
+  }
+}
+
+### MCP Server: List Tools
+POST {{DependencyIntelligence.Api_HostAddress}}/mcp
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: 2025-06-18
+
+{ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }
+
+### MCP Server: Call the Risk Check Tool
+POST {{DependencyIntelligence.Api_HostAddress}}/mcp
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: 2025-06-18
+
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {
+    "name": "dependency_risk_check",
+    "arguments": { "packageId": "Newtonsoft.Json", "targetVersion": "14.0.0" }
+  }
+}
+
+### MCP Tools over Plain HTTP: List Available Tools
 GET {{DependencyIntelligence.Api_HostAddress}}/mcp/tools
 Accept: application/json
 
-### MCP: Execute Risk Check Tool
+### MCP Tools over Plain HTTP: Execute Risk Check Tool
 POST {{DependencyIntelligence.Api_HostAddress}}/mcp/tools/dependency_risk_check/execute
 Content-Type: application/json
 
@@ -104,7 +144,7 @@ Content-Type: application/json
   "targetVersion": "14.0.0"
 }
 
-### MCP: Execute Risk History Tool
+### MCP Tools over Plain HTTP: Execute Risk History Tool
 POST {{DependencyIntelligence.Api_HostAddress}}/mcp/tools/dependency_risk_history/execute
 Content-Type: application/json
 

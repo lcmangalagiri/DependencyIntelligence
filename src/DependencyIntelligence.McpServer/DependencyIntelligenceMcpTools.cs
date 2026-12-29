@@ -105,6 +105,7 @@ public sealed class DependencyIntelligenceMcpTools
             new McpToolDefinition
             {
                 Name = "rollout_plan_create",
+                ReadOnly = false,
                 Description = "Create a risk-ordered rollout plan for a dependency upgrade across affected repos.",
                 InputSchema = new
                 {
@@ -165,6 +166,9 @@ public sealed class DependencyIntelligenceMcpTools
     /// </summary>
     public async Task<McpToolResult> ExecuteToolAsync(string toolName, JsonElement arguments)
     {
+        if (FindArgumentProblem(toolName, arguments) is { } problem)
+            return new McpToolResult { IsError = true, Content = problem };
+
         return toolName switch
         {
             "dependency_risk_check" => await ExecuteRiskCheckAsync(arguments),
@@ -177,6 +181,28 @@ public sealed class DependencyIntelligenceMcpTools
             "complexity_analysis" => await ExecuteComplexityAsync(arguments),
             _ => new McpToolResult { IsError = true, Content = $"Unknown tool: {toolName}" }
         };
+    }
+
+    // Agents get arguments wrong; say which one so they can correct the call
+    private static string? FindArgumentProblem(string toolName, JsonElement arguments)
+    {
+        if (GetManifest().Tools.Find(t => t.Name == toolName) is not { } tool) return null; // reported as an unknown tool
+        if (arguments.ValueKind != JsonValueKind.Object) return "Arguments must be a JSON object.";
+
+        var schema = JsonSerializer.SerializeToElement(tool.InputSchema);
+        foreach (var name in schema.GetProperty("required").EnumerateArray().Select(r => r.GetString()!))
+        {
+            if (!arguments.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+                return $"Argument '{name}' is required.";
+        }
+        foreach (var property in schema.GetProperty("properties").EnumerateObject())
+        {
+            if (property.Value.GetProperty("type").GetString() == "string"
+                && arguments.TryGetProperty(property.Name, out var value)
+                && value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                return $"Argument '{property.Name}' must be a string.";
+        }
+        return null;
     }
 
     private async Task<McpToolResult> ExecuteRiskCheckAsync(JsonElement args)
@@ -275,6 +301,9 @@ public sealed class McpToolDefinition
     public required string Name { get; init; }
     public required string Description { get; init; }
     public required object InputSchema { get; init; }
+
+    /// <summary>False when the tool stores something. MCP clients may ask the user before calling it.</summary>
+    public bool ReadOnly { get; init; } = true;
 }
 
 /// <summary>MCP tool execution result.</summary>
