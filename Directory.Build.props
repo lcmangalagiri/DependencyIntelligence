@@ -1,8 +1,8 @@
 <Project>
 
-  <!-- Shared package metadata. Only PackAsTool/IsPackable projects use it when packing. -->
+  <!-- Shared package metadata. The MCP server also reports Version to clients, so raise it before tagging a release. -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.4.0</Version>
     <Authors>lcmangalagiri</Authors>
     <Copyright>Copyright 2026 lcmangalagiri</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
